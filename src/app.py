@@ -103,7 +103,7 @@ exclude_cl = st.toggle(
 st.caption("Championship League points are excluded by default, as agreed among the participants.")
 include_unfinished = st.toggle(
     "Include points from events whose main stage hasn't finished",
-    value=True,
+    value=False,
     help="Qualifier and guaranteed money for ongoing and upcoming events. "
     "WST's official scores only add an event's points once its main stage has finished.",
 )

@@ -1,17 +1,37 @@
 import csv
 import json
 import os
+import time
 from datetime import datetime
 
 import requests
 from bs4 import BeautifulSoup
 
 
-def fetch_data():
+URL = "https://www.snooker.org/res/index.asp?template=34"
+RETRY_DELAYS = [60, 120, 300, 600]  # seconds to wait before each retry
+
+
+def fetch_page():
+    """GET the points page, retrying on network errors and 5xx (e.g. Cloudflare 524)."""
     headers = {'User-Agent': 'Mozilla/5.0'}
-    url = "https://www.snooker.org/res/index.asp?template=34"
-    resp = requests.get(url, headers=headers)
-    resp.raise_for_status()
+    for attempt, delay in enumerate([0] + RETRY_DELAYS, start=1):
+        if delay:
+            print(f"Retrying in {delay}s...")
+            time.sleep(delay)
+        try:
+            resp = requests.get(URL, headers=headers, timeout=120)
+            if resp.status_code < 500:
+                resp.raise_for_status()
+                return resp
+            print(f"Attempt {attempt}: HTTP {resp.status_code}")
+        except (requests.ConnectionError, requests.Timeout) as e:
+            print(f"Attempt {attempt}: {e}")
+    raise RuntimeError(f"Failed to fetch {URL} after {attempt} attempts")
+
+
+def fetch_data():
+    resp = fetch_page()
 
     soup = BeautifulSoup(resp.text, 'html.parser')
 

@@ -29,7 +29,7 @@ def on_roster(entry, day):
 
 
 @st.cache_data(ttl=3600)
-def load_data(exclude_cl):
+def load_data(exclude_cl, include_unfinished):
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
     with open(os.path.join(base_dir, "teams.json")) as f:
@@ -56,17 +56,20 @@ def load_data(exclude_cl):
         for r in csv.DictReader(f):
             event_points[r["EventID"]][r["PlayerID"]] = int(r["Points"])
 
-    today = datetime.now().strftime("%Y-%m-%d")
+    # An event counts as finished once data was collected after its last day.
+    as_of = updated or datetime.now().strftime("%Y-%m-%d")
     team_points = defaultdict(float)
     team_points_unweighted = defaultdict(float)
     chart_rows = {}  # date -> {manager: cumulative points}
 
     # WST adds an event's points (qualifying rounds included) once its main stage has
     # been played, so each event is credited to whoever holds the player in a pot when
-    # the main stage starts. Points already known for ongoing/upcoming events (e.g.
-    # qualifier money) are included and plotted at today's date.
+    # the main stage starts. Points already known for unfinished events (e.g. qualifier
+    # money) are optionally included and plotted at the data's as-of date.
     for event_id, event in sorted(events.items(), key=lambda kv: (kv[1]["end"], kv[1]["start"])):
         if exclude_cl and event["code"] == "CL":
+            continue
+        if not include_unfinished and event["end"] >= as_of:
             continue
         by_player = event_points.get(event_id, {})
         for team, team_data in teams.items():
@@ -75,7 +78,7 @@ def load_data(exclude_cl):
                 pts = by_player.get(mapping.get(entry["name"]), 0) if entry else 0
                 team_points[team] += pts * POT_WEIGHTS.get(pot, 1.0)
                 team_points_unweighted[team] += pts
-        chart_date = min(event["end"], today)
+        chart_date = min(event["end"], as_of)
         chart_rows[chart_date] = {
             team_data.get("manager", team): team_points[team] for team, team_data in teams.items()
         }
@@ -92,8 +95,16 @@ exclude_cl = st.toggle(
     help="Excluded by default, as agreed among the participants. WST's official Fantasy Five scores include them.",
 )
 st.caption("Championship League points are excluded by default, as agreed among the participants.")
+include_unfinished = st.toggle(
+    "Include points from events whose main stage hasn't finished",
+    value=True,
+    help="Qualifier and guaranteed money for ongoing and upcoming events. "
+    "WST's official scores only add an event's points once its main stage has finished.",
+)
 
-teams, mapping, team_points, team_points_unweighted, chart_data, updated = load_data(exclude_cl)
+teams, mapping, team_points, team_points_unweighted, chart_data, updated = load_data(
+    exclude_cl, include_unfinished
+)
 
 if not chart_data:
     st.warning(
@@ -106,7 +117,7 @@ st.caption(
     "Source: snooker.org [Provisional World Grand Prix Rankings](https://www.snooker.org/res/index.asp?template=43) "
     "and [Provisional Season Points](https://www.snooker.org/res/index.asp?template=34) — "
     "*Note: Each event's points (qualifying rounds included) count for the team holding the player when the "
-    "event's main stage starts. Guaranteed money for current and upcoming events is included.*"
+    "event's main stage starts.*"
 )
 
 # Construct leaderboard

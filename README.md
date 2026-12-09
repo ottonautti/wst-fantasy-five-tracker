@@ -3,9 +3,14 @@
 A minimal web application to track WST (Snooker) Fantasy Five teams' point progression! It calculates cumulative points by taking the daily delta of player points and respects player roster timings.
 
 ## Features
-- **Scraper**: A lightweight crawler to harvest current 25/26 points directly from snooker.org. Since points are strictly delta-accumulated locally over time, you can swap players out effectively!
+- **Scraper**: Collects each player's points per event from snooker.org:
+  [template 43](https://www.snooker.org/res/index.asp?template=43) (Provisional World Grand Prix Rankings) lists every event of the season up to the WGP cut-off, and
+  [template 34](https://www.snooker.org/res/index.asp?template=34) (Provisional Season Points) shows a sliding window of recent and upcoming events.
+  Results are upserted into `events.json` (event metadata) and `event_points.csv` (`EventID,PlayerID,Points`), so events keep their last known values after they scroll out of both pages. Requests are retried on network errors and 5xx responses.
 - **Dynamic Multipliers**: By default, assigns weightings of 3x, 4x, and 5x to pots 3, 4, and 5.
 - **Transfers Engine**: Teams are backed chronologically. If a player is substituted out via `end` date, their previous points stick to the team history! New substitutes simply accumulate points starting from their `start` date.
+
+`history.csv` holds the weekly total-points snapshots used before per-event scoring; it is no longer updated or read.
 
 ## Setup
 
@@ -19,9 +24,7 @@ pip install -r requirements.txt
 ## Running the Architecture
 
 ### 1) The Data Collector (Background Job)
-To ensure the historical line graph updates consistently, decouple the data fetching into an independent background script.
-
-Every day, execute:
+Run at least weekly (the GitHub Actions workflow runs every Monday), so no event scrolls out of template 34's window unseen:
 ```bash
 python src/collector.py
 ```

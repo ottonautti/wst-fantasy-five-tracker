@@ -1,0 +1,77 @@
+{
+  "updated": "2026-12-09",
+  "events": {
+    "2760": {
+      "code": "CL",
+      "name": "Championship League",
+      "start": "2026-06-22",
+      "end": "2026-07-15"
+    },
+    "2755": {
+      "code": "CO",
+      "name": "China Open",
+      "start": "2026-08-08",
+      "end": "2026-08-16"
+    },
+    "2757": {
+      "code": "WUO",
+      "name": "Wuhan Open",
+      "start": "2026-08-23",
+      "end": "2026-08-29"
+    },
+    "2547": {
+      "code": "BO",
+      "name": "British Open",
+      "start": "2026-08-31",
+      "end": "2026-09-06"
+    },
+    "2546": {
+      "code": "EO",
+      "name": "English Open",
+      "start": "2026-09-07",
+      "end": "2026-09-13"
+    },
+    "2761": {
+      "code": "SZO",
+      "name": "Shenzhen Open",
+      "start": "2026-09-28",
+      "end": "2026-10-04"
+    },
+    "2548": {
+      "code": "NIO",
+      "name": "Northern Ireland Open",
+      "start": "2026-10-18",
+      "end": "2026-10-25"
+    },
+    "2762": {
+      "code": "IC",
+      "name": "International Championship",
+      "start": "2026-10-31",
+      "end": "2026-11-07"
+    },
+    "2561": {
+      "code": "UK",
+      "name": "UK Championship",
+      "start": "2026-11-28",
+      "end": "2026-12-06"
+    },
+    "2574": {
+      "code": "SHO",
+      "name": "Shoot Out",
+      "start": "2026-12-09",
+      "end": "2026-12-12"
+    },
+    "2756": {
+      "code": "SO",
+      "name": "Scottish Open",
+      "start": "2026-12-14",
+      "end": "2026-12-20"
+    },
+    "2763": {
+      "code": "GM",
+      "name": "German Masters",
+      "start": "2027-01-25",
+      "end": "2027-01-31"
+    }
+  }
+}

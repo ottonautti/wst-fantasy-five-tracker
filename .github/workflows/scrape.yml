@@ -29,6 +29,6 @@ jobs:
         run: |
           git config --global user.name 'github-actions[bot]'
           git config --global user.email 'github-actions[bot]@users.noreply.github.com'
-          git add history.csv
+          git add events.json event_points.csv
           git commit -m "Automated daily point collection" || exit 0
           git push

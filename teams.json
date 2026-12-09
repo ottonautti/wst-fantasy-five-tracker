@@ -13,6 +13,11 @@
         {
           "name": "Barry Hawkins",
           "start": null,
+          "end": "2026-11-16"
+        },
+        {
+          "name": "Mark Williams",
+          "start": "2026-11-16",
           "end": null
         }
       ],
@@ -20,6 +25,11 @@
         {
           "name": "Zhou Yuelong",
           "start": null,
+          "end": "2026-11-16"
+        },
+        {
+          "name": "David Gilbert",
+          "start": "2026-11-16",
           "end": null
         }
       ],
@@ -27,6 +37,11 @@
         {
           "name": "Noppon Saengkham",
           "start": null,
+          "end": "2026-11-16"
+        },
+        {
+          "name": "Anthony McGill",
+          "start": "2026-11-16",
           "end": null
         }
       ],
@@ -34,6 +49,11 @@
         {
           "name": "Liam Highfield",
           "start": null,
+          "end": "2026-11-16"
+        },
+        {
+          "name": "Jamie Clarke",
+          "start": "2026-11-16",
           "end": null
         }
       ]

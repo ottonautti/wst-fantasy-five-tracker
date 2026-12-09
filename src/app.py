@@ -17,6 +17,19 @@ def get_player_page(id):
     return f"https://www.snooker.org/res/index.asp?player={id}"
 
 
+def is_active(entry, snapshot_date):
+    """Whether a roster entry owns the points delta recorded in a snapshot.
+
+    `start`/`end` are the dates a transfer takes effect (as given by WST, e.g.
+    "effective from 16 Nov"). Snapshots are taken early in the morning (02:00 UTC),
+    so a snapshot dated D only reflects results up to D-1. Hence a player starting
+    on S owns snapshots dated after S, and a player ending on S owns those up to S.
+    """
+    start = entry.get("start")
+    end = entry.get("end")
+    return (not start or start < snapshot_date) and (not end or end >= snapshot_date)
+
+
 @st.cache_data(ttl=3600)
 def load_data():
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -78,15 +91,7 @@ def load_data():
             team_daily_earned_unweighted = 0
             for pot, history_list in team_data.get("pots", {}).items():
                 for entry in history_list:
-                    start = entry.get("start")
-                    end = entry.get("end")
-
-                    # Check if player was mathematically active on this 'date_str'
-                    is_active = (not start or start <= date_str) and (
-                        not end or end > date_str
-                    )
-
-                    if is_active:
+                    if is_active(entry, date_str):
                         p_id = mapping.get(entry["name"])
                         if p_id and p_id in date_deltas:
                             weight = POT_WEIGHTS.get(pot, 1.0)
@@ -114,14 +119,9 @@ def load_data():
     for team, team_data in teams.items():
         for pot, history_list in team_data.get("pots", {}).items():
             for entry in history_list:
-                start = entry.get("start")
-                end = entry.get("end")
                 # If no latest date, just show the currently open ended
                 compare_date = latest_date or datetime.now().strftime("%Y-%m-%d")
-                is_active = (not start or start <= compare_date) and (
-                    not end or end > compare_date
-                )
-                if is_active:
+                if is_active(entry, compare_date):
                     active_rosters[team][pot] = entry["name"]
                     break
 
@@ -180,16 +180,13 @@ for team, team_data in teams.items():
     for pot in ["1", "2", "3", "4", "5"]:
         history_list = pots_data.get(pot, [])
         cell_parts = []
+        compare_date = latest_date or datetime.now().strftime("%Y-%m-%d")
         for entry in history_list:
             name = entry["name"]
-            start = entry.get("start")
-            end = entry.get("end")
-            compare_date = latest_date or datetime.now().strftime("%Y-%m-%d")
-            is_active = (not start or start <= compare_date) and (
-                not end or end > compare_date
-            )
-
-            if is_active:
+            player_id = mapping.get(name)
+            if player_id:
+                name = f"<a href='{get_player_page(player_id)}' target='_blank'>{name}</a>"
+            if is_active(entry, compare_date):
                 cell_parts.append(name)
             else:
                 cell_parts.append(f"<s>{name}</s>")
@@ -226,12 +223,7 @@ for i, r in enumerate(leaderboard, start=1):
 
 
     for pot in ["P1", "P2", "P3", "P4", "P5"]:
-        player_name = r[pot]
-        player_id = mapping.get(player_name, "")
-        if player_id:
-            html += f"<td style='padding: 8px;'><a href='{get_player_page(player_id)}' target='_blank'>{player_name}</a></td>"
-        else:
-            html += f"<td style='padding: 8px;'>{player_name}</td>"
+        html += f"<td style='padding: 8px;'>{r[pot]}</td>"
 
     html += "</tr>"
 html += "</table></div><br>"

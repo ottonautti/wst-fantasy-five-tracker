@@ -49,4 +49,6 @@ When establishing your team, `start` and `end` are completely optional (`null`).
 ]
 ```
 
+Use the effective date from the WST transfer confirmation (e.g. "effective from the German Masters Qualifiers (16 Nov)") as both the outgoing player's `end` and the incoming player's `start`. Snapshots are taken at 02:00 UTC, so a snapshot dated on the transfer day (results up to the day before) still counts for the outgoing player.
+
 When you add a *new* transferred player for the first time, simply run `python generate_mapping.py` to pull their Snooker.org internal ID. From then on, their incoming daily points delta applies immediately to the team's total moving forward.

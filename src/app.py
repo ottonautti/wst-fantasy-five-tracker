@@ -4,6 +4,8 @@ import os
 from collections import defaultdict
 from datetime import datetime
 
+import altair as alt
+import pandas as pd
 import streamlit as st
 
 st.set_page_config(page_title="WST Fantasy Five Tracker", layout="wide")
@@ -60,12 +62,13 @@ def load_data(exclude_cl, include_unfinished):
     as_of = updated or datetime.now().strftime("%Y-%m-%d")
     team_points = defaultdict(float)
     team_points_unweighted = defaultdict(float)
-    chart_rows = {}  # date -> {manager: cumulative points}
+    chart_data = []  # one row per event: event info + each manager's cumulative points
+    seen_codes = set()
 
     # WST adds an event's points (qualifying rounds included) once its main stage has
     # been played, so each event is credited to whoever holds the player in a pot when
     # the main stage starts. Points already known for unfinished events (e.g. qualifier
-    # money) are optionally included and plotted at the data's as-of date.
+    # money) are optionally included.
     for event_id, event in sorted(events.items(), key=lambda kv: (kv[1]["end"], kv[1]["start"])):
         if exclude_cl and event["code"] == "CL":
             continue
@@ -78,12 +81,15 @@ def load_data(exclude_cl, include_unfinished):
                 pts = by_player.get(mapping.get(entry["name"]), 0) if entry else 0
                 team_points[team] += pts * POT_WEIGHTS.get(pot, 1.0)
                 team_points_unweighted[team] += pts
-        chart_date = min(event["end"], as_of)
-        chart_rows[chart_date] = {
-            team_data.get("manager", team): team_points[team] for team, team_data in teams.items()
-        }
+        label = event["code"] if event["code"] not in seen_codes else f"{event['code']} {event['start'][:7]}"
+        seen_codes.add(event["code"])
+        chart_data.append({
+            "Event": label,
+            "Name": event["name"],
+            "Dates": f"{event['start']} – {event['end']}" + ("" if event["end"] < as_of else " (unfinished)"),
+            **{team_data.get("manager", team): team_points[team] for team, team_data in teams.items()},
+        })
 
-    chart_data = [{"Date": d, **row} for d, row in sorted(chart_rows.items())]
     return teams, mapping, team_points, team_points_unweighted, chart_data, updated
 
 
@@ -190,12 +196,18 @@ html += "</table></div><br>"
 st.markdown(html, unsafe_allow_html=True)
 
 st.header("📈 Progress")
-if chart_data:
-    managers = [team_data.get("manager", team) for team, team_data in teams.items()]
-    st.line_chart(
-        chart_data,
-        x="Date",
-        y=managers,
-        width="stretch",
-        y_label="Points",
-    )
+managers = [team_data.get("manager", team) for team, team_data in teams.items()]
+progress = pd.DataFrame(chart_data).melt(
+    id_vars=["Event", "Name", "Dates"], value_vars=managers, var_name="Manager", value_name="Points"
+)
+st.altair_chart(
+    alt.Chart(progress)
+    .mark_line(point=True)
+    .encode(
+        x=alt.X("Event:N", sort=[row["Event"] for row in chart_data], title=None, axis=alt.Axis(labelAngle=0)),
+        y=alt.Y("Points:Q", title="Points"),
+        color=alt.Color("Manager:N", sort=managers),
+        tooltip=["Manager", "Event", "Name", "Dates", alt.Tooltip("Points:Q", format=",.0f")],
+    ),
+    width="stretch",
+)

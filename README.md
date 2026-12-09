@@ -12,8 +12,6 @@ A minimal web application to track WST (Snooker) Fantasy Five teams' point progr
 - **Championship League toggle**: CL points are excluded by default, as agreed among the participants (WST's official scores include them).
 - **Unfinished events toggle**: Includes (by default) points already known for events whose main stage hasn't finished, such as qualifier and guaranteed money. WST's official scores only add them once the main stage has finished; an event counts as finished when the data was collected after its last day.
 
-`history.csv` holds the weekly total-points snapshots used before per-event scoring; it is no longer updated or read.
-
 ## Setup
 
 First, initialize your environment:
@@ -37,7 +35,7 @@ You can set this up to run daily at 2:00 AM automatically. Edit your crontab (`c
 ```
 
 ### 2) The Streamlit UI
-To view the leaderboard and progression:
+To view the leaderboard and the progress chart (cumulative team points after each event, in calendar order):
 ```bash
 streamlit run src/app.py
 ```

@@ -81,12 +81,14 @@ def load_data(exclude_cl, include_unfinished):
                 pts = by_player.get(mapping.get(entry["name"]), 0) if entry else 0
                 team_points[team] += pts * POT_WEIGHTS.get(pot, 1.0)
                 team_points_unweighted[team] += pts
+        unfinished = event["end"] >= as_of
         label = event["code"] if event["code"] not in seen_codes else f"{event['code']} {event['start'][:7]}"
         seen_codes.add(event["code"])
         chart_data.append({
-            "Event": label,
+            "Event": label + ("*" if unfinished else ""),
             "Name": event["name"],
-            "Dates": f"{event['start']} – {event['end']}" + ("" if event["end"] < as_of else " (unfinished)"),
+            "Dates": f"{event['start']} – {event['end']}" + (" (unfinished)" if unfinished else ""),
+            "Unfinished": unfinished,
             **{team_data.get("manager", team): team_points[team] for team, team_data in teams.items()},
         })
 
@@ -198,16 +200,44 @@ st.markdown(html, unsafe_allow_html=True)
 st.header("📈 Progress")
 managers = [team_data.get("manager", team) for team, team_data in teams.items()]
 progress = pd.DataFrame(chart_data).melt(
-    id_vars=["Event", "Name", "Dates"], value_vars=managers, var_name="Manager", value_name="Points"
+    id_vars=["Event", "Name", "Dates", "Unfinished"], value_vars=managers, var_name="Manager", value_name="Points"
 )
-st.altair_chart(
+event_order = [row["Event"] for row in chart_data]
+unfinished_events = [row["Event"] for row in chart_data if row["Unfinished"]]
+
+
+def event_x(**kwargs):
+    return alt.X(
+        "Event:N", sort=event_order, title=None, scale=alt.Scale(type="band", paddingInner=0),
+        axis=alt.Axis(labelAngle=0), **kwargs,
+    )
+
+
+layers = []
+if unfinished_events:
+    # Shade the slice of the chart covering events whose main stage hasn't finished
+    unfinished_data = pd.DataFrame({"Event": unfinished_events})
+    layers.append(
+        alt.Chart(unfinished_data).mark_rect(color="gray", opacity=0.15).encode(x=event_x())
+    )
+    layers.append(
+        alt.Chart(unfinished_data.head(1))
+        .mark_text(align="left", baseline="top", dx=6, color="gray", fontStyle="italic")
+        .encode(x=event_x(bandPosition=0), y=alt.value(6), text=alt.value("Unfinished"))
+    )
+layers.append(
     alt.Chart(progress)
     .mark_line(point=True)
     .encode(
-        x=alt.X("Event:N", sort=[row["Event"] for row in chart_data], title=None, axis=alt.Axis(labelAngle=0)),
+        x=event_x(bandPosition=0.5),
         y=alt.Y("Points:Q", title="Points"),
         color=alt.Color("Manager:N", sort=managers),
         tooltip=["Manager", "Event", "Name", "Dates", alt.Tooltip("Points:Q", format=",.0f")],
-    ),
-    width="stretch",
+    )
 )
+st.altair_chart(alt.layer(*layers), width="stretch")
+if unfinished_events:
+    st.caption(
+        "\\* Main stage not finished: only qualifier and guaranteed points so far. "
+        "WST's official scores add an event's points once its main stage has finished."
+    )

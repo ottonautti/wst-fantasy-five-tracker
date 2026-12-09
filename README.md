@@ -10,7 +10,7 @@ A minimal web application to track WST (Snooker) Fantasy Five teams' point progr
 - **Dynamic Multipliers**: By default, assigns weightings of 3x, 4x, and 5x to pots 3, 4, and 5.
 - **Transfers Engine**: As in WST's own scoring, an event's points (qualifying rounds included) count for the team holding the player when the event's main stage starts.
 - **Championship League toggle**: CL points are excluded by default, as agreed among the participants (WST's official scores include them).
-- **Unfinished events toggle**: Optionally includes (off by default) points already known for events whose main stage hasn't finished, such as qualifier and guaranteed money. WST's official scores only add them once the main stage has finished; an event counts as finished when the data was collected after its last day.
+- **Unfinished events toggle**: Optionally includes (off by default) points already known for events whose main stage hasn't finished, such as qualifier and guaranteed money. WST's official scores only add them once the main stage has finished; an event counts as finished when the data was collected after its last day. When included, unfinished events are shaded and marked with `*` in the progress chart.
 
 ## Setup
 

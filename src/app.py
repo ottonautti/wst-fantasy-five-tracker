@@ -17,138 +17,83 @@ def get_player_page(id):
     return f"https://www.snooker.org/res/index.asp?player={id}"
 
 
-def is_active(entry, snapshot_date):
-    """Whether a roster entry owns the points delta recorded in a snapshot.
+def on_roster(entry, day):
+    """Whether a roster entry holds its pot on `day` (YYYY-MM-DD).
 
-    `start`/`end` are the dates a transfer takes effect (as given by WST, e.g.
-    "effective from 16 Nov"). Snapshots are taken early in the morning (02:00 UTC),
-    so a snapshot dated D only reflects results up to D-1. Hence a player starting
-    on S owns snapshots dated after S, and a player ending on S owns those up to S.
+    `start`/`end` are the dates a transfer takes effect, as given by WST
+    (e.g. "effective from the German Masters Qualifiers (16 Nov)").
     """
     start = entry.get("start")
     end = entry.get("end")
-    return (not start or start < snapshot_date) and (not end or end >= snapshot_date)
+    return (not start or start <= day) and (not end or day < end)
 
 
 @st.cache_data(ttl=3600)
-def load_data():
+def load_data(exclude_cl):
     base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    teams_path = os.path.join(base_dir, "teams.json")
-    mapping_path = os.path.join(base_dir, "name_mapping.json")
-    history_path = os.path.join(base_dir, "history.csv")
 
-    with open(teams_path, "r") as f:
+    with open(os.path.join(base_dir, "teams.json")) as f:
         teams = json.load(f)
 
+    mapping_path = os.path.join(base_dir, "name_mapping.json")
+    mapping = {}
     if os.path.exists(mapping_path):
-        with open(mapping_path, "r") as f:
+        with open(mapping_path) as f:
             mapping = json.load(f)
-    else:
-        mapping = {}
 
-    history = []
-    if os.path.exists(history_path):
-        with open(history_path, "r") as f:
-            reader = csv.DictReader(f)
-            latest_by_date = {}
-            for row in reader:
-                latest_by_date[(row["Date"], row["PlayerID"])] = row
-            history = list(latest_by_date.values())
-            # Ensure it is sorted by Date just in case
-            history.sort(key=lambda x: x["Date"])
+    events_path = os.path.join(base_dir, "events.json")
+    points_path = os.path.join(base_dir, "event_points.csv")
+    if not os.path.exists(events_path) or not os.path.exists(points_path):
+        return teams, mapping, {}, {}, [], None
 
-    # 1. Learn the history of dates to iterate in chronological order
-    all_dates = sorted(list(set(r["Date"] for r in history)))
+    with open(events_path) as f:
+        store = json.load(f)
+    events = store["events"]
+    updated = store.get("updated")
 
-    # 2. Replay history to calculate daily deltas (points earned per day)
-    player_previous_points = defaultdict(int)
-    team_points_cumulative = defaultdict(float)
-    team_points_unweighted_cumulative = defaultdict(float)
-    team_history = {}
+    event_points = defaultdict(dict)  # event_id -> player_id -> points
+    with open(points_path, newline="") as f:
+        for r in csv.DictReader(f):
+            event_points[r["EventID"]][r["PlayerID"]] = int(r["Points"])
 
-    for date_str in all_dates:
-        current_date_rows = [r for r in history if r["Date"] == date_str]
+    today = datetime.now().strftime("%Y-%m-%d")
+    team_points = defaultdict(float)
+    team_points_unweighted = defaultdict(float)
+    chart_rows = {}  # date -> {manager: cumulative points}
 
-        # Determine each player's delta earnings on this day
-        date_deltas = {}
-        for r in current_date_rows:
-            p_id = r["PlayerID"]
-            total_pts = int(r["Points"])
-            cl_pts = int(r.get("CLPoints", 0))
-            pts = total_pts - cl_pts
-
-            # Since rank points are cumulative through the year, the day's earned points are current - previous
-            # If this is the FIRST time seeing the player, they came into the tracker with PTS,
-            # so their delta is the full PTS.
-            delta = pts - player_previous_points[p_id]
-            date_deltas[p_id] = delta
-            player_previous_points[p_id] = pts
-
-        # Distribute daily earnings to the actively rostered team players
-        team_history[date_str] = {}
+    # WST adds an event's points (qualifying rounds included) once its main stage has
+    # been played, so each event is credited to whoever holds the player in a pot when
+    # the main stage starts. Points already known for ongoing/upcoming events (e.g.
+    # qualifier money) are included and plotted at today's date.
+    for event_id, event in sorted(events.items(), key=lambda kv: (kv[1]["end"], kv[1]["start"])):
+        if exclude_cl and event["code"] == "CL":
+            continue
+        by_player = event_points.get(event_id, {})
         for team, team_data in teams.items():
-            team_daily_earned = 0
-            team_daily_earned_unweighted = 0
             for pot, history_list in team_data.get("pots", {}).items():
-                for entry in history_list:
-                    if is_active(entry, date_str):
-                        p_id = mapping.get(entry["name"])
-                        if p_id and p_id in date_deltas:
-                            weight = POT_WEIGHTS.get(pot, 1.0)
-                            team_daily_earned += date_deltas[p_id] * weight
-                            team_daily_earned_unweighted += date_deltas[p_id]
-                        break  # Found the active player for this pot
+                entry = next((e for e in history_list if on_roster(e, event["start"])), None)
+                pts = by_player.get(mapping.get(entry["name"]), 0) if entry else 0
+                team_points[team] += pts * POT_WEIGHTS.get(pot, 1.0)
+                team_points_unweighted[team] += pts
+        chart_date = min(event["end"], today)
+        chart_rows[chart_date] = {
+            team_data.get("manager", team): team_points[team] for team, team_data in teams.items()
+        }
 
-            team_points_cumulative[team] += team_daily_earned
-            team_points_unweighted_cumulative[team] += team_daily_earned_unweighted
-            manager = teams[team].get("manager", team)
-            team_history[date_str][manager] = team_points_cumulative[team]
-
-    # Convert to chart data format
-    chart_data = []
-    for date_str in all_dates:
-        entry = {"Date": date_str}
-        entry.update(team_history[date_str])
-        chart_data.append(entry)
-
-    # Pre-calculate active players and current total for the leaderboard snapshot
-    latest_date = all_dates[-1] if all_dates else None
-
-    # Map back active players right now (or as of the latest_date)
-    active_rosters = defaultdict(dict)
-    for team, team_data in teams.items():
-        for pot, history_list in team_data.get("pots", {}).items():
-            for entry in history_list:
-                # If no latest date, just show the currently open ended
-                compare_date = latest_date or datetime.now().strftime("%Y-%m-%d")
-                if is_active(entry, compare_date):
-                    active_rosters[team][pot] = entry["name"]
-                    break
-
-    return (
-        teams,
-        active_rosters,
-        mapping,
-        player_previous_points,
-        team_points_cumulative,
-        team_points_unweighted_cumulative,
-        chart_data,
-        latest_date,
-    )
+    chart_data = [{"Date": d, **row} for d, row in sorted(chart_rows.items())]
+    return teams, mapping, team_points, team_points_unweighted, chart_data, updated
 
 
 st.title("WST Fantasy Five Tracker")
 
-(
-    teams,
-    active_rosters,
-    mapping,
-    latest_points,
-    team_points,
-    team_points_unweighted,
-    chart_data,
-    latest_date,
-) = load_data()
+exclude_cl = st.toggle(
+    "Exclude Championship League points",
+    value=True,
+    help="Excluded by default, as agreed among the participants. WST's official Fantasy Five scores include them.",
+)
+st.caption("Championship League points are excluded by default, as agreed among the participants.")
+
+teams, mapping, team_points, team_points_unweighted, chart_data, updated = load_data(exclude_cl)
 
 if not chart_data:
     st.warning(
@@ -156,9 +101,12 @@ if not chart_data:
     )
     st.stop()
 
-st.write(f"Latest data from: **{latest_date}**")
+st.write(f"Latest data from: **{updated}**")
 st.caption(
-    "Source: [snooker.org Provisional Season Points](https://www.snooker.org/res/index.asp?template=34) — *Note: This tracker considers guaranteed money for current and upcoming events. Points from Champions League are excluded.*"
+    "Source: snooker.org [Provisional World Grand Prix Rankings](https://www.snooker.org/res/index.asp?template=43) "
+    "and [Provisional Season Points](https://www.snooker.org/res/index.asp?template=34) — "
+    "*Note: Each event's points (qualifying rounds included) count for the team holding the player when the "
+    "event's main stage starts. Guaranteed money for current and upcoming events is included.*"
 )
 
 # Construct leaderboard
@@ -180,13 +128,13 @@ for team, team_data in teams.items():
     for pot in ["1", "2", "3", "4", "5"]:
         history_list = pots_data.get(pot, [])
         cell_parts = []
-        compare_date = latest_date or datetime.now().strftime("%Y-%m-%d")
+        today = datetime.now().strftime("%Y-%m-%d")
         for entry in history_list:
             name = entry["name"]
             player_id = mapping.get(name)
             if player_id:
                 name = f"<a href='{get_player_page(player_id)}' target='_blank'>{name}</a>"
-            if is_active(entry, compare_date):
+            if on_roster(entry, today):
                 cell_parts.append(name)
             else:
                 cell_parts.append(f"<s>{name}</s>")
@@ -237,6 +185,6 @@ if chart_data:
         chart_data,
         x="Date",
         y=managers,
-        use_container_width=True,
+        width="stretch",
         y_label="Points",
     )

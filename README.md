@@ -1,6 +1,6 @@
 # WST Fantasy Five Tracker
 
-A minimal web application to track WST (Snooker) Fantasy Five teams' point progression! It calculates cumulative points by taking the daily delta of player points and respects player roster timings.
+A minimal web application to track WST (Snooker) Fantasy Five teams' point progression. Points are tallied per event and respect player roster timings.
 
 ## Features
 - **Scraper**: Collects each player's points per event from snooker.org:
@@ -8,7 +8,8 @@ A minimal web application to track WST (Snooker) Fantasy Five teams' point progr
   [template 34](https://www.snooker.org/res/index.asp?template=34) (Provisional Season Points) shows a sliding window of recent and upcoming events.
   Results are upserted into `events.json` (event metadata) and `event_points.csv` (`EventID,PlayerID,Points`), so events keep their last known values after they scroll out of both pages. Requests are retried on network errors and 5xx responses.
 - **Dynamic Multipliers**: By default, assigns weightings of 3x, 4x, and 5x to pots 3, 4, and 5.
-- **Transfers Engine**: Teams are backed chronologically. If a player is substituted out via `end` date, their previous points stick to the team history! New substitutes simply accumulate points starting from their `start` date.
+- **Transfers Engine**: As in WST's own scoring, an event's points (qualifying rounds included) count for the team holding the player when the event's main stage starts.
+- **Championship League toggle**: CL points are excluded by default, as agreed among the participants (WST's official scores include them).
 
 `history.csv` holds the weekly total-points snapshots used before per-event scoring; it is no longer updated or read.
 
@@ -52,6 +53,6 @@ When establishing your team, `start` and `end` are completely optional (`null`).
 ]
 ```
 
-Use the effective date from the WST transfer confirmation (e.g. "effective from the German Masters Qualifiers (16 Nov)") as both the outgoing player's `end` and the incoming player's `start`. Snapshots are taken at 02:00 UTC, so a snapshot dated on the transfer day (results up to the day before) still counts for the outgoing player.
+Use the effective date from the WST transfer confirmation (e.g. "effective from the German Masters Qualifiers (16 Nov)") as both the outgoing player's `end` and the incoming player's `start`. Events whose main stage starts before that date count for the outgoing player; later events (including their qualifiers played earlier) count for the incoming one.
 
-When you add a *new* transferred player for the first time, simply run `python generate_mapping.py` to pull their Snooker.org internal ID. From then on, their incoming daily points delta applies immediately to the team's total moving forward.
+When you add a *new* transferred player for the first time, run `python generate_mapping.py` to pull their snooker.org ID.
